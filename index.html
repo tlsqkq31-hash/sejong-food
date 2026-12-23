@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>정부세종청사 주변 맛집 지도</title>
+<meta name="description" content="어진동, 나성동, 도담동 등 정부세종청사 주변 맛집 11곳">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--lunch:#1f6f54;--guest:#7a4a9e;--dinner:#b3401f;--ink:#20262b;--sub:#5b666e;--line:#dde2e5;--bg:#fff;--hover:#f3f6f7}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:380px 1fr;word-break:keep-all;line-height:1.5}
+aside{display:flex;flex-direction:column;height:100vh;border-right:1px solid var(--line)}
+header{padding:20px 20px 14px;border-bottom:1px solid var(--line)}
+h1{font-size:21px;margin:0 0 4px;line-height:1.35}
+header p{margin:0;color:var(--sub);font-size:14px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.filters button{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+button:focus-visible,a:focus-visible{outline:3px solid #2a7de1;outline-offset:2px}
+#list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
+#list li{border-bottom:1px solid var(--line)}
+#list button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:28px 1fr;gap:12px;width:100%;padding:13px 20px;cursor:pointer}
+#list button:hover,#list button.on{background:var(--hover)}
+#list button:focus-visible{outline:3px solid #2a7de1;outline-offset:-3px}
+.num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700}
+.lunch{background:var(--lunch)}.guest{background:var(--guest)}.dinner{background:var(--dinner)}
+.name{font-weight:700;display:block}
+.desc{color:var(--sub);font-size:14px;display:block}
+footer{padding:10px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+#map{height:100vh;background:#e9edef;z-index:0}
+.pin{border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.leaflet-popup-content{font-family:inherit;font-size:14px;line-height:1.5;margin:14px 16px}
+.leaflet-popup-content b{font-size:16px}
+.leaflet-popup-content p{margin:4px 0 8px}
+.links a{display:inline-block;margin-right:12px;padding:4px 0}
+@media(max-width:760px){
+ body{display:block;height:auto}
+ aside{height:auto;border:0;display:contents}
+ #map{height:52vh}
+ #list{overflow:visible}
+}
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <h1>정부세종청사 주변 맛집 지도</h1>
+    <p>목록이나 지도의 번호를 누르면 자세히 볼 수 있습니다.</p>
+    <div class="filters" id="filters" role="group" aria-label="용도별 보기"></div>
+  </header>
+  <div id="slot"></div>
+  <ul id="list"></ul>
+  <footer>2026년 12월 23일 기준. 방문 전 영업 여부를 확인하세요.</footer>
+</aside>
+<main id="map" aria-label="맛집 지도"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// 식당을 추가하거나 고치려면 이 목록만 수정하면 됩니다. type: lunch, guest, dinner
+const PLACES = [
+  {name:"밥꽃한상", type:"lunch", lat:36.504197, lng:127.2716315, id:"ChIJWUknSgDLejURNL44aXXsTpo", desc:"떡갈비와 나물 반찬이 나오는 1인 정식"},
+  {name:"소쿠리밥상 세종", type:"lunch", lat:36.5013769, lng:127.2588893, id:"ChIJsTq5eVTLejURgx_MFPyidok", desc:"시래기 코다리와 생선구이. KT&G세종타워 A동 3층"},
+  {name:"옥된장 세종어진점", type:"lunch", lat:36.5080986, lng:127.2611091, id:"ChIJYzOISwDLejURe4CC3iJj5X0", desc:"된장전골로 간단히 먹는 점심"},
+  {name:"월미당 세종어진점", type:"lunch", lat:36.5076305, lng:127.2628028, id:"ChIJWSNXfMjLejURvRktaHhwRGE", desc:"베트남 쌀국수. 바깥 키오스크에서 주문 후 입장"},
+  {name:"분당만강원", type:"guest", lat:36.5002617, lng:127.2581286, id:"ChIJC6V7Hv7LejURWI55y6txuQs", desc:"단체 식사에 어울리는 중식 코스"},
+  {name:"하인선생 세종점", type:"guest", lat:36.4946183, lng:127.259743, id:"ChIJ1ztmNWLLejURMRc8oDPBYFc", desc:"북경오리(미리 주문)와 중식 코스. 어뮤즈스퀘어 C동 2층"},
+  {name:"밥상차려주는집", type:"guest", lat:36.4955734, lng:127.2647469, id:"ChIJp4eu-WjLejUR28HIxLmkfCM", desc:"반찬 가짓수가 많은 한정식. 세종비지니스센터 A동 3층"},
+  {name:"송도불고기 세종", type:"guest", lat:36.4946611, lng:127.2598238, id:"ChIJgWKVQgDLejURj6wNUxACNgc", desc:"불고기와 비빔냉면. 가족 모임용"},
+  {name:"청미관", type:"dinner", lat:36.4915536, lng:127.2586397, id:"ChIJ18jxLQDLejURzqrpigJ65Fw", desc:"나성동 족발집. 포장 가능"},
+  {name:"한마음정육식당", type:"dinner", lat:36.5112568, lng:127.2554493, id:"ChIJEX30uwbLejURJG2v7Lkkw0g", desc:"부담 적은 돼지고기 회식. 전용 주차장 없음"},
+  {name:"음오아 고기집", type:"dinner", lat:36.5138035, lng:127.2596279, id:"ChIJy-iWmPDLejURs7peeijIIvA", desc:"구워서 내주는 고기와 고기 볶음밥"}
+];
+const TYPES = {all:"전체", lunch:"평일 점심", guest:"접대, 모임", dinner:"저녁 회식"};
+
+const list = document.getElementById("list"), filters = document.getElementById("filters");
+const mobile = matchMedia("(max-width:760px)");
+const slot = document.getElementById("slot"), mapEl = document.getElementById("map");
+function placeMap(){ mobile.matches ? slot.append(mapEl) : document.body.append(mapEl); if (map) map.invalidateSize(); }
+let map = null;
+placeMap();
+mobile.addEventListener("change", placeMap);
+
+if (window.L) {
+  map = L.map(mapEl);
+  const web = location.protocol.startsWith("http");
+  const osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  // OSM 지도 서버는 파일을 직접 열었을 때 요청을 거절하므로 그때는 CARTO 지도를 씁니다.
+  if (web) L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:osm, referrerPolicy:"strict-origin-when-cross-origin"}).addTo(map);
+  else L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {maxZoom:19, attribution:osm+' &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
+} else {
+  mapEl.textContent = "지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.";
+  mapEl.style.padding = "24px";
+}
+
+PLACES.forEach((p, i) => {
+  const li = document.createElement("li");
+  li.innerHTML = `<button type="button"><span class="num ${p.type}">${i+1}</span><span><span class="name">${p.name}</span><span class="desc">${p.desc}</span></span></button>`;
+  p.li = li; p.btn = li.firstChild;
+  p.btn.onclick = () => select(p, true);
+  list.append(li);
+  if (!map) return;
+  const q = encodeURIComponent(p.name + " 세종");
+  p.marker = L.marker([p.lat, p.lng], {
+    title:p.name, alt:p.name,
+    icon:L.divIcon({className:"", html:`<span class="num pin ${p.type}">${i+1}</span>`, iconSize:[28,28], iconAnchor:[14,14], popupAnchor:[0,-14]})
+  }).bindPopup(`<b>${p.name}</b><p>${p.desc}</p><span class="links"><a target="_blank" rel="noopener" href="https://map.naver.com/p/search/${q}">네이버 지도</a><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}&query_place_id=${p.id}">구글 지도</a></span>`)
+   .on("click", () => select(p, false));
+});
+
+function select(p, move){
+  PLACES.forEach(x => { x.btn.classList.toggle("on", x === p); if (x.marker) x.marker.setZIndexOffset(x === p ? 1000 : 0); });
+  if (!map) return;
+  if (move) {
+    if (mobile.matches) mapEl.scrollIntoView({block:"start"});
+    map.setView([p.lat, p.lng], 18, {animate:false});
+    p.marker.openPopup();
+  } else if (!mobile.matches) p.li.scrollIntoView({block:"nearest"});
+}
+
+function show(type){
+  [...filters.children].forEach(b => b.setAttribute("aria-pressed", b.dataset.type === type));
+  const on = PLACES.filter(p => type === "all" || p.type === type);
+  PLACES.forEach(p => { const v = on.includes(p); p.li.hidden = !v; if (map) v ? p.marker.addTo(map) : p.marker.remove(); });
+  if (map) map.fitBounds(on.map(p => [p.lat, p.lng]), {padding:[40,40], animate:false});
+}
+for (const [k, label] of Object.entries(TYPES)) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = label; b.dataset.type = k; b.onclick = () => show(k);
+  filters.append(b);
+}
+show("all");
+</script>
+</body>
+</html>
